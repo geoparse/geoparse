@@ -983,13 +983,13 @@ class SnabbKarta:
     @staticmethod
     def _create_poly_layer(
         gdf: gpd.GeoDataFrame,
-        fill_color="red",
-        height_col=None,
-        elevation_scale=100,
+        fill_color: str = "red",
+        height_col: str = None,
+        elevation_scale: int = 100,
         color_map: str = "RdYlGn",
         opacity: float = 0.25,
-        poly_highlight=True,
-        pickable=True,
+        poly_highlight: bool = True,
+        pickable: bool = True,
     ) -> lb.PolygonLayer:
         # Convert opacity to 0-255 range
         opacity = int(opacity * 255)
@@ -1223,6 +1223,7 @@ class SnabbKarta:
         h3_res: int = -1,
         force_full_cover: bool = True,
         compact: bool = False,
+        cell_color: str = "red",
     ) -> list[lb.PolygonLayer]:
         """Create cell visualization layers for specified resolutions.
 
@@ -1275,7 +1276,7 @@ class SnabbKarta:
 
                 geoms, res_values = SpatialIndex.cell_poly(cells, cell_type=cell_type)
                 cdf = gpd.GeoDataFrame({"id": cells, "res": res_values, "geometry": geoms}, crs="EPSG:4326")
-                cell_layer = SnabbKarta._create_poly_layer(cdf, fill_color="red")
+                cell_layer = SnabbKarta._create_poly_layer(cdf, fill_color=cell_color)
                 cell_layers.append(cell_layer)
         return cell_layers
 
@@ -1380,6 +1381,7 @@ class SnabbKarta:
         h3_res: int = -1,
         force_full_cover: bool = True,
         compact: bool = False,
+        cell_color: str = "red",
         # Buffer and ring radius parameters (in meters)
         buffer_r_max: int = 0,
         buffer_r_min: int = 0,
@@ -1424,7 +1426,7 @@ class SnabbKarta:
                 # Generate cell visualization layers (geohash, S2, H3) if any resolution is specified
                 if geohash_res > 0 or s2_res > -1 or h3_res > -1:
                     cell_layers = SnabbKarta._add_cell_layers(
-                        gdf_subset, geohash_res, s2_res, h3_res, force_full_cover, compact
+                        gdf_subset, geohash_res, s2_res, h3_res, force_full_cover, compact, cell_color=cell_color
                     )
                     layers.extend(cell_layers)
 
