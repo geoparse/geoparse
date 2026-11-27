@@ -1401,7 +1401,6 @@ class SnabbKarta:
         fill_color: str = "red",
         highlight_color: str = "green",
         fill_opacity: float = 0.25,
-        highlight_opacity: float = 0.5,
         centroid: bool = False,  # if True it shows centroids of polygons on the map
         # Cell
         geohash_res: int = 0,
