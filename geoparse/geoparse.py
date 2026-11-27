@@ -1019,10 +1019,20 @@ class SnabbKarta:
             rgb_color = [int(c * 255) for c in matplotlib.colors.to_rgb(fill_color)]
             get_fill_color = np.array([[*rgb_color, opacity]] * len(gdf), dtype=np.uint8)
 
+        # Highlight = same RGB as fill_color, with 2x the fill alpha (capped at 255)
+        highlight_alpha = min(opacity * 2, 255)
+        try:
+            # fill_color is a literal color string (e.g. "red", "#FF0000")
+            highlight_rgb = [int(c * 255) for c in matplotlib.colors.to_rgb(fill_color)]
+        except (ValueError, TypeError):
+            # fill_color is a column name (per-row colors) → use the first row's computed color
+            highlight_rgb = get_fill_color[0][:3].tolist()
+        highlight_color = [*highlight_rgb, highlight_alpha]
+
         common_args = {
             "get_fill_color": get_fill_color,
             "auto_highlight": poly_highlight,
-            "highlight_color": [0, 255, 0, 128],
+            "highlight_color": highlight_color,
             "get_line_color": [0, 0, 0, 255],
             "line_width_min_pixels": 1,
             "line_width_max_pixels": 1,
