@@ -1026,8 +1026,8 @@ class SnabbKarta:
 
             if pd.api.types.is_numeric_dtype(col):
                 # Numeric column → choropleth with YlOrRd (low = pale yellow, high = dark red)
-                max_val = col.max() * 1.01  # Avoid 1 in norm_clean
-                min_val = col.min() * 0.99  # Avoid 0 in norm_clean
+                max_val = col.max() * 1.0001  # Avoid 1 in norm_clean
+                min_val = col.min() * 0.9999  # Avoid 0 in norm_clean
                 val_range = max_val - min_val if max_val > min_val else 1  # Avoid division by zero
                 norm = (col - min_val) / val_range
                 norm_clean = norm.fillna(0).values
@@ -1273,6 +1273,7 @@ class SnabbKarta:
         force_full_cover: bool = True,
         compact: bool = False,
         cell_color: str = "red",
+        min_observations: int = 1,
     ) -> list[lb.PolygonLayer]:
         """Create cell visualization layers for specified resolutions.
 
@@ -1293,6 +1294,11 @@ class SnabbKarta:
             Whether to force full coverage of the bounding box.
         compact : bool, default=False
             Whether to use compact cell representation.
+        cell_color : str, default="red"
+            Color for the cells. Pass "count" to render a choropleth based on
+            the number of features in each cell.
+        min_observations : int, default=1
+            Minimum number of features required to render a cell.
 
         Returns
         -------
@@ -1318,15 +1324,34 @@ class SnabbKarta:
                 elif gdf.geometry.type[0] in ("LineString", "MultiLineString"):
                     gdf["geometry"] = gdf.geometry.buffer(0.0001)
                     cells, _ = SpatialIndex.ppoly_cell(gdf[["geometry"]], cell_type, res, force_full_cover, compact)
-                else:  # Point or MultiPoin
+                else:  # Point or MultiPoint
                     cells = SpatialIndex.point_cell(gdf.geometry.y, gdf.geometry.x, cell_type, res)
 
                 cells = list(set(cells))
 
                 geoms, res_values = SpatialIndex.cell_poly(cells, cell_type=cell_type)
                 cdf = gpd.GeoDataFrame({"id": cells, "res": res_values, "geometry": geoms}, crs="EPSG:4326")
+
+                if cell_color == "count":
+                    # --- Choropleth logic adapted from joint_choropleth ---
+                    # Spatially join original geometries with the generated cells
+                    # Using 'intersects' (instead of 'within') to accurately capture polygons/lines spanning boundaries
+                    joined = gpd.sjoin(gdf[["geometry"]], cdf[["id", "geometry"]], predicate="intersects")
+
+                    if "index_right" in joined.columns:
+                        del joined["index_right"]
+
+                    # Count occurrences and merge back into cdf
+                    cdf = pd.merge(cdf, joined["id"].value_counts().reset_index(), on="id", how="left")
+                    cdf["count"] = cdf["count"].fillna(0).astype(int)
+
+                    # Filter by min_observations
+                    cdf = cdf[cdf["count"] >= min_observations]
+
+                # If cell_color == "count", _create_poly_layer will automatically trigger the choropleth logic
                 cell_layer = SnabbKarta._create_poly_layer(cdf, fill_color=cell_color)
                 cell_layers.append(cell_layer)
+
         return cell_layers
 
     @staticmethod
