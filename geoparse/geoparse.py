@@ -965,16 +965,24 @@ class SnabbKarta:
         opacity = int(opacity * 255)
 
         if line_color in gdf.columns:
-            get_color = np.array([SnabbKarta._get_color(item) + [opacity] for item in gdf[line_color]], dtype=np.uint8)
+            get_color = np.array(
+                [SnabbKarta._get_color(item) + [opacity] for item in gdf[line_color]],
+                dtype=np.uint8,
+            )
+            highlight_rgb = get_color[0][:3].tolist()
         else:
             rgb_color = [int(c * 255) for c in matplotlib.colors.to_rgb(line_color)]
             get_color = np.array([[*rgb_color, opacity]] * len(gdf), dtype=np.uint8)
+            highlight_rgb = rgb_color
+
+        # Highlight = same line color, 2x alpha (capped at 255)
+        highlight_color = [*highlight_rgb, min(opacity * 2, 255)]
 
         return lb.PathLayer.from_geopandas(
             gdf,
             get_color=get_color,
             auto_highlight=True,
-            highlight_color=[255, 0, 0],
+            highlight_color=highlight_color,
             width_min_pixels=1,
             width_max_pixels=10,
             pickable=pickable,
@@ -983,13 +991,13 @@ class SnabbKarta:
     @staticmethod
     def _create_poly_layer(
         gdf: gpd.GeoDataFrame,
-        fill_color="red",
-        height_col=None,
-        elevation_scale=100,
-        color_map: str = "RdYlGn",
+        fill_color: str = "red",
+        height_col: str = None,
+        elevation_scale: int = 100,
+        color_map: str = "YlOrRd",
         opacity: float = 0.25,
-        poly_highlight=True,
-        pickable=True,
+        poly_highlight: bool = True,
+        pickable: bool = True,
     ) -> lb.PolygonLayer:
         # Convert opacity to 0-255 range
         opacity = int(opacity * 255)
@@ -1002,7 +1010,7 @@ class SnabbKarta:
             norm_clean = norm.fillna(0).values
 
             # Get colormap
-            cmap = plt.cm.get_cmap(color_map)
+            cmap = plt.get_cmap(color_map)
             colors_rgba = cmap(1 - norm_clean)
 
             # Convert to uint8 format with your opacity
@@ -1014,24 +1022,65 @@ class SnabbKarta:
             )
 
         elif fill_color in gdf.columns:
-            get_fill_color = np.array([SnabbKarta._get_color(item) + [opacity] for item in gdf[fill_color]], dtype=np.uint8)
+            col = gdf[fill_color]
+
+            if pd.api.types.is_numeric_dtype(col):
+                # Numeric column → choropleth with YlOrRd (low = pale yellow, high = dark red)
+                max_val = col.max() * 1.01  # Avoid 1 in norm_clean
+                min_val = col.min() * 0.99  # Avoid 0 in norm_clean
+                val_range = max_val - min_val if max_val > min_val else 1  # Avoid division by zero
+                norm = (col - min_val) / val_range
+                norm_clean = norm.fillna(0).values
+
+                cmap = plt.get_cmap("YlOrRd")
+                colors_rgba = cmap(norm_clean)
+
+                get_fill_color = np.column_stack(
+                    [
+                        (colors_rgba[:, :3] * 255).astype(np.uint8),  # RGB channels
+                        np.full(len(colors_rgba), 160, dtype=np.uint8),  # Alpha channel
+                    ]
+                )
+            else:
+                # Categorical column → stable palette color per distinct value
+                get_fill_color = np.array(
+                    [SnabbKarta._get_color(item) + [opacity] for item in col],
+                    dtype=np.uint8,
+                )
+
         else:
             rgb_color = [int(c * 255) for c in matplotlib.colors.to_rgb(fill_color)]
             get_fill_color = np.array([[*rgb_color, opacity]] * len(gdf), dtype=np.uint8)
 
         common_args = {
             "get_fill_color": get_fill_color,
-            "auto_highlight": poly_highlight,
-            "highlight_color": [0, 255, 0, 128],
             "get_line_color": [0, 0, 0, 255],
             "line_width_min_pixels": 1,
             "line_width_max_pixels": 1,
             "pickable": pickable,
         }
 
+        # Highlight matches whatever is actually rendered:
+        # - colormapped fill (height_col or numeric column) → use first row's colormap RGB
+        # - categorical fill (column)                        → use first row's palette RGB
+        # - literal fill                                     → use that literal color
+        if poly_highlight:
+            if height_col or fill_color in gdf.columns:
+                highlight_rgb = get_fill_color[0][:3].tolist()
+            else:
+                highlight_rgb = [int(c * 255) for c in matplotlib.colors.to_rgb(fill_color)]
+
+            # Highlight = same RGB, 2x alpha (capped at 255)
+            common_args["auto_highlight"] = True
+            common_args["highlight_color"] = [*highlight_rgb, min(opacity * 2, 255)]
+
         if height_col:
             return lb.PolygonLayer.from_geopandas(
-                gdf, get_elevation=gdf[height_col], elevation_scale=elevation_scale, extruded=True, **common_args
+                gdf,
+                get_elevation=gdf[height_col],
+                elevation_scale=elevation_scale,
+                extruded=True,
+                **common_args,
             )
 
         return lb.PolygonLayer.from_geopandas(gdf, **common_args)
@@ -1223,6 +1272,7 @@ class SnabbKarta:
         h3_res: int = -1,
         force_full_cover: bool = True,
         compact: bool = False,
+        cell_color: str = "red",
     ) -> list[lb.PolygonLayer]:
         """Create cell visualization layers for specified resolutions.
 
@@ -1275,7 +1325,7 @@ class SnabbKarta:
 
                 geoms, res_values = SpatialIndex.cell_poly(cells, cell_type=cell_type)
                 cdf = gpd.GeoDataFrame({"id": cells, "res": res_values, "geometry": geoms}, crs="EPSG:4326")
-                cell_layer = SnabbKarta._create_poly_layer(cdf, fill_color="red")
+                cell_layer = SnabbKarta._create_poly_layer(cdf, fill_color=cell_color)
                 cell_layers.append(cell_layer)
         return cell_layers
 
@@ -1367,12 +1417,9 @@ class SnabbKarta:
         color_map: str = "RdYlGn",
         # LineString
         line_color: str = "blue",
-        line_opacity: float = 0.5,
         # Polygon
         fill_color: str = "red",
         highlight_color: str = "green",
-        fill_opacity: float = 0.25,
-        highlight_opacity: float = 0.5,
         centroid: bool = False,  # if True it shows centroids of polygons on the map
         # Cell
         geohash_res: int = 0,
@@ -1380,6 +1427,7 @@ class SnabbKarta:
         h3_res: int = -1,
         force_full_cover: bool = True,
         compact: bool = False,
+        cell_color: str = "red",
         # Buffer and ring radius parameters (in meters)
         buffer_r_max: int = 0,
         buffer_r_min: int = 0,
@@ -1424,7 +1472,7 @@ class SnabbKarta:
                 # Generate cell visualization layers (geohash, S2, H3) if any resolution is specified
                 if geohash_res > 0 or s2_res > -1 or h3_res > -1:
                     cell_layers = SnabbKarta._add_cell_layers(
-                        gdf_subset, geohash_res, s2_res, h3_res, force_full_cover, compact
+                        gdf_subset, geohash_res, s2_res, h3_res, force_full_cover, compact, cell_color=cell_color
                     )
                     layers.extend(cell_layers)
 
