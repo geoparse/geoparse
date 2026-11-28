@@ -998,6 +998,7 @@ class SnabbKarta:
         opacity: float = 0.25,
         poly_highlight: bool = True,
         pickable: bool = True,
+        bins: list = None,  # <--- Added bins parameter
     ) -> lb.PolygonLayer:
         # Convert opacity to 0-255 range
         opacity = int(opacity * 255)
@@ -1005,19 +1006,17 @@ class SnabbKarta:
         if height_col:
             max_val = gdf[height_col].max()
             min_val = gdf[height_col].min()
-            val_range = max_val - min_val if max_val > min_val else 1  # Avoid division by zero
+            val_range = max_val - min_val if max_val > min_val else 1
             norm = (gdf[height_col] - min_val) / val_range
-            norm_clean = norm.fillna(0).values
+            norm_clean = norm.fillna(0.0001).values
 
-            # Get colormap
             cmap = plt.get_cmap(color_map)
             colors_rgba = cmap(1 - norm_clean)
 
-            # Convert to uint8 format with your opacity
             get_fill_color = np.column_stack(
                 [
-                    (colors_rgba[:, :3] * 255).astype(np.uint8),  # RGB channels
-                    np.full(len(colors_rgba), opacity, dtype=np.uint8),  # Alpha channel
+                    (colors_rgba[:, :3] * 255).astype(np.uint8),
+                    np.full(len(colors_rgba), opacity, dtype=np.uint8),
                 ]
             )
 
@@ -1025,24 +1024,38 @@ class SnabbKarta:
             col = gdf[fill_color]
 
             if pd.api.types.is_numeric_dtype(col):
-                # Numeric column → choropleth with YlOrRd (low = pale yellow, high = dark red)
-                max_val = col.max() * 1.0001  # Avoid 1 in norm_clean
-                min_val = col.min() * 0.9999  # Avoid 0 in norm_clean
-                val_range = max_val - min_val if max_val > min_val else 1  # Avoid division by zero
-                norm = (col - min_val) / val_range
-                norm_clean = norm.fillna(0).values
+                # Exact colors extracted from your attached map
+                map_colors = ["#F8FAD4", "#F4E5A6", "#E8AF88", "#D68680", "#B86076"]
 
-                cmap = plt.get_cmap("YlOrRd")
-                colors_rgba = cmap(norm_clean)
+                if bins is not None:
+                    # Discrete choropleth using the provided bins
+                    num_bins = len(bins) - 1
+                    cmap = matplotlib.colors.LinearSegmentedColormap.from_list("custom_map_palette", map_colors, N=num_bins)
 
+                    # Digitize the data into the bins (returns indices 0 to num_bins-1)
+                    discrete_indices = np.digitize(col.fillna(bins[0]).values, bins) - 1
+                    discrete_indices = np.clip(discrete_indices, 0, num_bins - 1)
+                    colors_rgba = cmap(discrete_indices)
+                else:
+                    # Continuous choropleth (fallback to dynamic min/max)
+                    cmap = matplotlib.colors.LinearSegmentedColormap.from_list("custom_map_palette", map_colors, N=256)
+
+                    vmin = col.min() if col.min() != col.max() else col.min() - 1
+                    vmax = col.max() if col.min() != col.max() else col.max() + 1
+
+                    norm = matplotlib.colors.Normalize(vmin=vmin, vmax=vmax)
+                    norm_clean = norm(col.fillna(0.0001).values)
+                    colors_rgba = cmap(norm_clean)
+
+                # Force alpha to 255 (fully opaque) to match the solid map
                 get_fill_color = np.column_stack(
                     [
-                        (colors_rgba[:, :3] * 255).astype(np.uint8),  # RGB channels
-                        np.full(len(colors_rgba), 160, dtype=np.uint8),  # Alpha channel
+                        (colors_rgba[:, :3] * 255).astype(np.uint8),
+                        np.full(len(colors_rgba), 255, dtype=np.uint8),
                     ]
                 )
             else:
-                # Categorical column → stable palette color per distinct value
+                # Categorical column
                 get_fill_color = np.array(
                     [SnabbKarta._get_color(item) + [opacity] for item in col],
                     dtype=np.uint8,
@@ -1060,17 +1073,12 @@ class SnabbKarta:
             "pickable": pickable,
         }
 
-        # Highlight matches whatever is actually rendered:
-        # - colormapped fill (height_col or numeric column) → use first row's colormap RGB
-        # - categorical fill (column)                        → use first row's palette RGB
-        # - literal fill                                     → use that literal color
         if poly_highlight:
             if height_col or fill_color in gdf.columns:
                 highlight_rgb = get_fill_color[0][:3].tolist()
             else:
                 highlight_rgb = [int(c * 255) for c in matplotlib.colors.to_rgb(fill_color)]
 
-            # Highlight = same RGB, 2x alpha (capped at 255)
             common_args["auto_highlight"] = True
             common_args["highlight_color"] = [*highlight_rgb, min(opacity * 2, 255)]
 
@@ -1099,6 +1107,7 @@ class SnabbKarta:
         elevation_scale: int,
         radius: int,
         color_map: str,
+        bins: list = None,  # <--- Added bins parameter
     ):
         """Factory function to create appropriate layer based on geometry type."""
         geom_type = gdf.geometry.type.to_list()[0]
@@ -1131,6 +1140,7 @@ class SnabbKarta:
                 height_col=height_col,
                 elevation_scale=elevation_scale,
                 color_map=color_map,
+                bins=bins,  # <--- Pass bins to polygon layer
             )
         else:
             raise ValueError(
@@ -1274,47 +1284,17 @@ class SnabbKarta:
         compact: bool = False,
         cell_color: str = "red",
         min_observations: int = 1,
+        bins: list = None,
     ) -> list[lb.PolygonLayer]:
-        """Create cell visualization layers for specified resolutions.
-
-        Creates geohash, s2, and/or h3 cell layers based on which resolutions
-        are specified with valid values.
-
-        Parameters
-        ----------
-        gdf : geopandas.GeoDataFrame
-            Input GeoDataFrame containing geometries.
-        geohash_res : int, default=0
-            Geohash resolution (0 = no layer).
-        s2_res : int, default=-1
-            S2 cell resolution (-1 = no layer).
-        h3_res : int, default=-1
-            H3 cell resolution (-1 = no layer).
-        force_full_cover : bool, default=True
-            Whether to force full coverage of the bounding box.
-        compact : bool, default=False
-            Whether to use compact cell representation.
-        cell_color : str, default="red"
-            Color for the cells. Pass "count" to render a choropleth based on
-            the number of features in each cell.
-        min_observations : int, default=1
-            Minimum number of features required to render a cell.
-
-        Returns
-        -------
-        List[lb.PolygonLayer]
-            List of created cell layers.
-        """
+        """Create cell visualization layers for specified resolutions."""
         cell_layers = []
 
-        # Cell visualization configurations
         cell_configs = [
             ("geohash", geohash_res, lambda x: x > 0),
             ("s2", s2_res, lambda x: x > -1),
             ("h3", h3_res, lambda x: x > -1),
         ]
 
-        # Clean indices for filtered selections e.g. gdf[gdf.city=='London']
         gdf = gdf.reset_index(drop=True)
 
         for cell_type, res, condition in cell_configs:
@@ -1332,10 +1312,11 @@ class SnabbKarta:
                 geoms, res_values = SpatialIndex.cell_poly(cells, cell_type=cell_type)
                 cdf = gpd.GeoDataFrame({"id": cells, "res": res_values, "geometry": geoms}, crs="EPSG:4326")
 
+                current_bins = bins
+
+                # Only perform the spatial join and counting if we are making a choropleth
                 if cell_color == "count":
-                    # --- Choropleth logic adapted from joint_choropleth ---
                     # Spatially join original geometries with the generated cells
-                    # Using 'intersects' (instead of 'within') to accurately capture polygons/lines spanning boundaries
                     joined = gpd.sjoin(gdf[["geometry"]], cdf[["id", "geometry"]], predicate="intersects")
 
                     if "index_right" in joined.columns:
@@ -1348,8 +1329,15 @@ class SnabbKarta:
                     # Filter by min_observations
                     cdf = cdf[cdf["count"] >= min_observations]
 
-                # If cell_color == "count", _create_poly_layer will automatically trigger the choropleth logic
-                cell_layer = SnabbKarta._create_poly_layer(cdf, fill_color=cell_color)
+                    # Compute bins if not provided and we are doing a count choropleth
+                    if current_bins is None and len(cdf) > 0:
+                        quantiles = np.quantile(cdf["count"].dropna(), [0, 0.25, 0.5, 0.75, 0.98, 1.0])
+                        current_bins = sorted(list(set(quantiles)))
+                        if len(current_bins) == 1:
+                            current_bins = [current_bins[0], current_bins[0] + 1]
+
+                # Create the layer (passes `bins` only if they exist)
+                cell_layer = SnabbKarta._create_poly_layer(cdf, fill_color=cell_color, bins=current_bins)
                 cell_layers.append(cell_layer)
 
         return cell_layers
@@ -1446,6 +1434,7 @@ class SnabbKarta:
         fill_color: str = "red",
         highlight_color: str = "green",
         centroid: bool = False,  # if True it shows centroids of polygons on the map
+        bins: list = None,  # <--- Added bins parameter
         # Cell
         geohash_res: int = 0,
         s2_res: int = -1,
@@ -1492,12 +1481,20 @@ class SnabbKarta:
                         elevation_scale,
                         radius,
                         color_map,
+                        bins,  # <--- Pass bins here
                     )
                 )
                 # Generate cell visualization layers (geohash, S2, H3) if any resolution is specified
                 if geohash_res > 0 or s2_res > -1 or h3_res > -1:
                     cell_layers = SnabbKarta._add_cell_layers(
-                        gdf_subset, geohash_res, s2_res, h3_res, force_full_cover, compact, cell_color=cell_color
+                        gdf_subset,
+                        geohash_res,
+                        s2_res,
+                        h3_res,
+                        force_full_cover,
+                        compact,
+                        cell_color=cell_color,
+                        bins=bins,  # <--- Pass bins here
                     )
                     layers.extend(cell_layers)
 
@@ -1627,31 +1624,6 @@ class SnabbKarta:
 
         # Attach the export method to the map object
         snabbkarta.export_html = export_html
-
-        ## Create the watermark/attribution HTML widget
-        # import ipywidgets
-        # geoparse_html = ipywidgets.HTML("""
-        # <div style="
-        #   position: relative;
-        #   bottom: 0px;
-        #   left: 0px;
-        #   z-index: 9999;
-        #   background: rgba(255,255,255,0.8);
-        #   padding: 4px 8px;
-        #   font-size: 11px;
-        #   border-radius: 4px;
-        #   width: fit-content;
-        #   margin-top: 5px;
-        # ">
-        #   Created by <b>GeoParse</b>:
-        #   <a href="https://github.com/geoparse/geoparse" target="_blank">
-        #       https://github.com/geoparse/geoparse
-        #   </a>
-        # </div>
-        # """)
-
-        ## Combine the map and attribution using VBox
-        # return ipywidgets.VBox([snabbkarta, geoparse_html])
 
         return snabbkarta
 
