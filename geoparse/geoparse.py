@@ -994,7 +994,7 @@ class SnabbKarta:
         fill_color: str = "red",
         height_col: str = None,
         elevation_scale: int = 100,
-        color_map: str = "RdYlGn",
+        color_map: str = "YlOrRd",
         opacity: float = 0.25,
         poly_highlight: bool = True,
         pickable: bool = True,
@@ -1022,10 +1022,31 @@ class SnabbKarta:
             )
 
         elif fill_color in gdf.columns:
-            get_fill_color = np.array(
-                [SnabbKarta._get_color(item) + [opacity] for item in gdf[fill_color]],
-                dtype=np.uint8,
-            )
+            col = gdf[fill_color]
+
+            if pd.api.types.is_numeric_dtype(col):
+                # Numeric column → choropleth with YlOrRd (low = pale yellow, high = dark red)
+                max_val = col.max() * 1.01  # Avoid 1 in norm_clean
+                min_val = col.min() * 0.99  # Avoid 0 in norm_clean
+                val_range = max_val - min_val if max_val > min_val else 1  # Avoid division by zero
+                norm = (col - min_val) / val_range
+                norm_clean = norm.fillna(0).values
+
+                cmap = plt.get_cmap("YlOrRd")
+                colors_rgba = cmap(norm_clean)
+
+                get_fill_color = np.column_stack(
+                    [
+                        (colors_rgba[:, :3] * 255).astype(np.uint8),  # RGB channels
+                        np.full(len(colors_rgba), 160, dtype=np.uint8),  # Alpha channel
+                    ]
+                )
+            else:
+                # Categorical column → stable palette color per distinct value
+                get_fill_color = np.array(
+                    [SnabbKarta._get_color(item) + [opacity] for item in col],
+                    dtype=np.uint8,
+                )
 
         else:
             rgb_color = [int(c * 255) for c in matplotlib.colors.to_rgb(fill_color)]
@@ -1040,9 +1061,9 @@ class SnabbKarta:
         }
 
         # Highlight matches whatever is actually rendered:
-        # - colormapped fill (height_col) → use first row's colormap RGB
-        # - per-feature fill (column)      → use first row's palette RGB
-        # - literal fill                   → use that literal color
+        # - colormapped fill (height_col or numeric column) → use first row's colormap RGB
+        # - categorical fill (column)                        → use first row's palette RGB
+        # - literal fill                                     → use that literal color
         if poly_highlight:
             if height_col or fill_color in gdf.columns:
                 highlight_rgb = get_fill_color[0][:3].tolist()
