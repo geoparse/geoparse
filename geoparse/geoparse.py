@@ -994,11 +994,11 @@ class SnabbKarta:
         fill_color: str = "red",
         height_col: str = None,
         elevation_scale: int = 100,
-        color_map: str = "YlOrRd",
+        height_color_map: str = "YlOrRd",
         opacity: float = 0.25,
         poly_highlight: bool = True,
         pickable: bool = True,
-        bins: list = None,  # <--- Added bins parameter
+        bins: list = None,
     ) -> lb.PolygonLayer:
         # Convert opacity to 0-255 range
         opacity = int(opacity * 255)
@@ -1010,7 +1010,7 @@ class SnabbKarta:
             norm = (gdf[height_col] - min_val) / val_range
             norm_clean = norm.fillna(0.0001).values
 
-            cmap = plt.get_cmap(color_map)
+            cmap = plt.get_cmap(height_color_map)
             colors_rgba = cmap(1 - norm_clean)
 
             get_fill_color = np.column_stack(
@@ -1106,8 +1106,8 @@ class SnabbKarta:
         height_col: str,
         elevation_scale: int,
         radius: int,
-        color_map: str,
-        bins: list = None,  # <--- Added bins parameter
+        height_color_map: str,
+        bins: list = None,
     ):
         """Factory function to create appropriate layer based on geometry type."""
         geom_type = gdf.geometry.type.to_list()[0]
@@ -1127,7 +1127,7 @@ class SnabbKarta:
                     height_col=height_col,
                     elevation_scale=elevation_scale,
                     radius=radius,
-                    color_map=color_map,
+                    height_color_map=height_color_map,
                     pickable=True,
                 )
 
@@ -1139,8 +1139,8 @@ class SnabbKarta:
                 fill_color=fill_color,
                 height_col=height_col,
                 elevation_scale=elevation_scale,
-                color_map=color_map,
-                bins=bins,  # <--- Pass bins to polygon layer
+                height_color_map=height_color_map,
+                bins=bins,
             )
         else:
             raise ValueError(
@@ -1156,7 +1156,7 @@ class SnabbKarta:
         height_col: str,
         elevation_scale: int,
         radius: int,
-        color_map: str,
+        height_color_map: str,
         opacity: int = 200,
         pickable: bool = True,
     ) -> lb.PolygonLayer:
@@ -1170,7 +1170,7 @@ class SnabbKarta:
         norm_clean = norm.fillna(0).values
 
         # Get colormap
-        cmap = plt.get_cmap(color_map)
+        cmap = plt.get_cmap(height_color_map)
 
         colors_rgba = cmap(1 - norm_clean)
 
@@ -1194,7 +1194,7 @@ class SnabbKarta:
 
     @staticmethod
     def _create_color_legend(
-        color_map: str,
+        height_color_map: str,
         min_val: float,
         max_val: float,
         title: str,
@@ -1204,7 +1204,7 @@ class SnabbKarta:
 
         Parameters
         ----------
-        color_map : str, default="RdYlGn"
+        height_color_map : str, default="RdYlGn"
             Matplotlib colormap name.
         min_val : float, optional
             Minimum value for the legend. If None, uses 0.
@@ -1223,7 +1223,7 @@ class SnabbKarta:
 
         # Create normalization and colormap
         norm = Normalize(vmin=min_val, vmax=max_val)
-        cmap = plt.get_cmap(color_map).reversed()  # Reverse color order
+        cmap = plt.get_cmap(height_color_map).reversed()  # Reverse color order
 
         # Create colorbar
         sm = plt.cm.ScalarMappable(cmap=cmap, norm=norm)
@@ -1427,21 +1427,21 @@ class SnabbKarta:
         height_col: str = None,
         elevation_scale: int = 1,
         radius: int = 2,
-        color_map: str = "RdYlGn",
+        height_color_map: str = "RdYlGn",
         # LineString
         line_color: str = "blue",
         # Polygon
         fill_color: str = "red",
         highlight_color: str = "green",
         centroid: bool = False,  # if True it shows centroids of polygons on the map
-        bins: list = None,  # <--- Added bins parameter
+        bins: list = None,
         # Cell
         geohash_res: int = 0,
         s2_res: int = -1,
         h3_res: int = -1,
         force_full_cover: bool = True,
         compact: bool = False,
-        cell_color: str = "red",
+        cell_color: str = "blue",
         # Buffer and ring radius parameters (in meters)
         buffer_r_max: int = 0,
         buffer_r_min: int = 0,
@@ -1480,8 +1480,8 @@ class SnabbKarta:
                         height_col,
                         elevation_scale,
                         radius,
-                        color_map,
-                        bins,  # <--- Pass bins here
+                        height_color_map,
+                        bins,
                     )
                 )
                 # Generate cell visualization layers (geohash, S2, H3) if any resolution is specified
@@ -1494,7 +1494,7 @@ class SnabbKarta:
                         force_full_cover,
                         compact,
                         cell_color=cell_color,
-                        bins=bins,  # <--- Pass bins here
+                        bins=bins,
                     )
                     layers.extend(cell_layers)
 
@@ -1547,7 +1547,7 @@ class SnabbKarta:
         # Generate legend HTML if needed
         if height_col:
             legend_html = SnabbKarta._create_color_legend(
-                color_map=color_map,
+                height_color_map=height_color_map,
                 min_val=min(height_values),
                 max_val=max(height_values),
                 title=color_legend_title,
