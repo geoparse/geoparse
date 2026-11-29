@@ -852,7 +852,7 @@ class Karta:
 
 class SnabbKarta:
     @staticmethod
-    def _get_color(col: int | float | str) -> list:
+    def _cat_to_color(col: int | float | str) -> list:
         """
         Generates a consistent color based on input value.
         Returns as [R, G, B] list for deck.gl compatibility.
@@ -888,7 +888,7 @@ class SnabbKarta:
         return palette[idx]
 
     @staticmethod
-    def _get_speed_colors(speeds, speed_limits, opacity):
+    def _speeding_to_color(speeds, speed_limits, opacity):
         # Create result array filled with default values (black)
         result = np.full((len(speeds), 4), [0, 0, 0, opacity], dtype=np.uint8)
 
@@ -929,10 +929,10 @@ class SnabbKarta:
 
         # Handle color assignment
         if color == speed_field:
-            fill_color = SnabbKarta._get_speed_colors(gdf[speed_field].values, gdf[speed_limit_field].values, opacity)
+            fill_color = SnabbKarta._speeding_to_color(gdf[speed_field].values, gdf[speed_limit_field].values, opacity)
 
         elif color in gdf.columns:
-            fill_color = np.array([SnabbKarta._get_color(item) + [opacity] for item in gdf[color]], dtype=np.uint8)
+            fill_color = np.array([SnabbKarta._cat_to_color(item) + [opacity] for item in gdf[color]], dtype=np.uint8)
 
         else:
             rgb_color = [int(c * 255) for c in matplotlib.colors.to_rgb(color)]
@@ -966,7 +966,7 @@ class SnabbKarta:
 
         if line_color in gdf.columns:
             get_color = np.array(
-                [SnabbKarta._get_color(item) + [opacity] for item in gdf[line_color]],
+                [SnabbKarta._cat_to_color(item) + [opacity] for item in gdf[line_color]],
                 dtype=np.uint8,
             )
             highlight_rgb = get_color[0][:3].tolist()
@@ -992,13 +992,13 @@ class SnabbKarta:
     def _create_poly_layer(
         gdf: gpd.GeoDataFrame,
         fill_color: str = "red",
-        height_col: str = None,
-        elevation_scale: int = 100,
-        height_color_map: str = "YlOrRd",
         opacity: float = 0.25,
         poly_highlight: bool = True,
         pickable: bool = True,
         bins: list = None,
+        height_col: str = None,
+        height_color_map: str = "YlOrRd",
+        elevation_scale: int = 100,
     ) -> lb.PolygonLayer:
         # Convert opacity to 0-255 range
         opacity = int(opacity * 255)
@@ -1008,7 +1008,7 @@ class SnabbKarta:
             min_val = gdf[height_col].min()
             val_range = max_val - min_val if max_val > min_val else 1
             norm = (gdf[height_col] - min_val) / val_range
-            norm_clean = norm.fillna(0.0001).values
+            norm_clean = norm.fillna(0).values
 
             cmap = plt.get_cmap(height_color_map)
             colors_rgba = cmap(1 - norm_clean)
@@ -1057,7 +1057,7 @@ class SnabbKarta:
             else:
                 # Categorical column
                 get_fill_color = np.array(
-                    [SnabbKarta._get_color(item) + [opacity] for item in col],
+                    [SnabbKarta._cat_to_color(item) + [opacity] for item in col],
                     dtype=np.uint8,
                 )
 
@@ -1282,7 +1282,7 @@ class SnabbKarta:
         h3_res: int = -1,
         force_full_cover: bool = True,
         compact: bool = False,
-        cell_color: str = "red",
+        cell_color: str = "blue",
         min_observations: int = 1,
         bins: list = None,
     ) -> list[lb.PolygonLayer]:
