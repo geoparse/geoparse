@@ -1333,8 +1333,14 @@ class SnabbKarta:
                         if len(current_bins) == 1:
                             current_bins = [current_bins[0], current_bins[0] + 1]
 
-                # Create the layer (passes `bins` only if they exist)
-                cell_layer = SnabbKarta._create_poly_layer(cdf, fill_color=cell_color, bins=current_bins)
+                # Count choropleths get full opacity
+                cell_opacity = 1.0 if cell_color == "count" else 0.5
+                cell_layer = SnabbKarta._create_poly_layer(
+                    cdf,
+                    fill_color=cell_color,
+                    opacity=cell_opacity,
+                    bins=current_bins,
+                )
                 cell_layers.append(cell_layer)
 
         return cell_layers
