@@ -992,8 +992,7 @@ class SnabbKarta:
     def _create_poly_layer(
         gdf: gpd.GeoDataFrame,
         fill_color: str = "red",
-        opacity: float = 0.25,
-        poly_highlight: bool = True,
+        opacity: float = 0.75,
         pickable: bool = True,
         bins: list = None,
         height_col: str = None,
@@ -1047,11 +1046,11 @@ class SnabbKarta:
                     norm_clean = norm(col.fillna(0.0001).values)
                     colors_rgba = cmap(norm_clean)
 
-                # Force alpha to 255 (fully opaque) to match the solid map
+                # Apply opacity to the colormap output
                 get_fill_color = np.column_stack(
                     [
                         (colors_rgba[:, :3] * 255).astype(np.uint8),
-                        np.full(len(colors_rgba), 255, dtype=np.uint8),
+                        np.full(len(colors_rgba), opacity, dtype=np.uint8),
                     ]
                 )
             else:
@@ -1073,12 +1072,10 @@ class SnabbKarta:
             "pickable": pickable,
         }
 
-        if poly_highlight:
-            if height_col or fill_color in gdf.columns:
-                highlight_rgb = get_fill_color[0][:3].tolist()
-            else:
-                highlight_rgb = [int(c * 255) for c in matplotlib.colors.to_rgb(fill_color)]
-
+        if height_col or fill_color in gdf.columns:
+            common_args["auto_highlight"] = False
+        else:
+            highlight_rgb = rgb_color
             common_args["auto_highlight"] = True
             common_args["highlight_color"] = [*highlight_rgb, min(opacity * 2, 255)]
 
