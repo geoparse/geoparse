@@ -92,7 +92,7 @@ security = [
 
 [tool.uv]
 # Reproducibility: ignore package releases newer than this date when locking.
-exclude-newer = "2026-11-10T00:00:00Z"
+exclude-newer = "2026-12-02T00:00:00Z"
 # A plain `uv sync` installs these groups (including Jupyter, via `dev`).
 # Use `uv sync --no-dev` for a runtime-only environment.
 default-groups = ["dev", "security"]
