@@ -31,7 +31,7 @@ classifiers = [
     "Topic :: Scientific/Engineering :: GIS",
     "Topic :: Scientific/Engineering :: Visualization",
 ]
-requires-python = ">=3.11.5,<4.0"
+requires-python = ">=3.12,<4.0"
 
 # Runtime dependencies only: what `import geoparse` requires.
 # Jupyter is intentionally excluded (see the `dev` group), so a plain
