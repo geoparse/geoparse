@@ -29,7 +29,7 @@ import requests
 from branca.element import MacroElement
 from folium import plugins
 from jinja2 import Template
-from lonboard.basemap import CartoStyle
+from lonboard.basemap import CartoStyle, MaplibreBasemap
 from matplotlib.colors import Normalize
 from s2 import s2
 from scipy.spatial import cKDTree
@@ -1536,7 +1536,7 @@ class SnabbKarta:
 
         snabbkarta = lb.Map(
             layers=layers,
-            basemap_style=tiles,
+            basemap=MaplibreBasemap(style=tiles),
             height=map_height,
             view_state={
                 "longitude": lon_center,
