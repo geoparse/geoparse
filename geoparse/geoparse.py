@@ -1759,8 +1759,8 @@ class GeomUtils:
             gdf = gdf.cx[minx:maxx, miny:maxy]
 
         # Convert date/time data type to string to avoid JSON serialization errors
-        for col in gdf.select_dtypes(include=[datetime.date, datetime.time]).columns:
-            gdf[col] = gdf[col].astype(str)
+        for col in gdf.select_dtypes(include=["object"]).columns:
+            gdf[col] = gdf[col].astype(str).fillna("")
 
         return gdf
 
