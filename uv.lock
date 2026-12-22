@@ -1163,7 +1163,7 @@ requires-dist = [
     { name = "fsspec", specifier = ">=2025.12.0" },
     { name = "geopandas", specifier = ">=1.1.0" },
     { name = "h3", specifier = ">=4.3.0" },
-    { name = "lonboard", specifier = ">=0.16.0" },
+    { name = "lonboard", specifier = ">=0.17.0" },
     { name = "matplotlib", specifier = ">=3.10,<4" },
     { name = "polars", specifier = ">=1.38.1" },
     { name = "pyarrow", specifier = ">=22.0.0" },
