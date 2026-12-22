@@ -321,7 +321,7 @@ class Karta:
         line_color: str = "blue",
         line_width: int = 3,  # in pixels
         poly_fill_color: str = "red",
-        poly_highlight_color: str = "green",
+        poly_highlight_color: str = "red",
         palette: list = None,
         popup_dict: dict = None,
         speed_field: str = "speed",
@@ -569,8 +569,8 @@ class Karta:
         osm_url: str | None = "https://overpass-api.de/api/interpreter",  # OpenStreetMap server URL
         # Point
         point_color: str = "blue",
-        point_radius: int | str = 5,
         point_opacity: float = 1.0,
+        point_radius: int | str = 5,
         palette: list = None,
         heatmap: bool = False,
         heatmap_radius: int = 12,
@@ -580,7 +580,7 @@ class Karta:
         line_width: int = 3,  # in pixels
         # Polygon
         poly_fill_color: str = "red",
-        poly_highlight_color: str = "green",
+        poly_highlight_color: str = "red",
         centroid: bool = False,  # if True it shows centroids of polygons on the map
         # Cell
         geohash_res: int = 0,
@@ -991,8 +991,8 @@ class SnabbKarta:
     @staticmethod
     def _create_poly_layer(
         gdf: gpd.GeoDataFrame,
-        fill_color: str = "red",
-        opacity: float = 0.75,
+        poly_color: str = "red",
+        poly_opacity: float = 0.25,
         pickable: bool = True,
         bins: list = None,
         height_col: str = None,
@@ -1000,7 +1000,7 @@ class SnabbKarta:
         elevation_scale: int = 100,
     ) -> lb.PolygonLayer:
         # Convert opacity to 0-255 range
-        opacity = int(opacity * 255)
+        poly_opacity = int(poly_opacity * 255)
 
         if height_col:
             max_val = gdf[height_col].max()
@@ -1015,12 +1015,12 @@ class SnabbKarta:
             get_fill_color = np.column_stack(
                 [
                     (colors_rgba[:, :3] * 255).astype(np.uint8),
-                    np.full(len(colors_rgba), opacity, dtype=np.uint8),
+                    np.full(len(colors_rgba), poly_opacity, dtype=np.uint8),
                 ]
             )
 
-        elif fill_color in gdf.columns:
-            col = gdf[fill_color]
+        elif poly_color in gdf.columns:
+            col = gdf[poly_color]
 
             if pd.api.types.is_numeric_dtype(col):
                 # Exact colors extracted from your attached map
@@ -1050,19 +1050,19 @@ class SnabbKarta:
                 get_fill_color = np.column_stack(
                     [
                         (colors_rgba[:, :3] * 255).astype(np.uint8),
-                        np.full(len(colors_rgba), opacity, dtype=np.uint8),
+                        np.full(len(colors_rgba), poly_opacity, dtype=np.uint8),
                     ]
                 )
             else:
                 # Categorical column
                 get_fill_color = np.array(
-                    [SnabbKarta._cat_to_color(item) + [opacity] for item in col],
+                    [SnabbKarta._cat_to_color(item) + [poly_opacity] for item in col],
                     dtype=np.uint8,
                 )
 
         else:
-            rgb_color = [int(c * 255) for c in matplotlib.colors.to_rgb(fill_color)]
-            get_fill_color = np.array([[*rgb_color, opacity]] * len(gdf), dtype=np.uint8)
+            rgb_color = [int(c * 255) for c in matplotlib.colors.to_rgb(poly_color)]
+            get_fill_color = np.array([[*rgb_color, poly_opacity]] * len(gdf), dtype=np.uint8)
 
         common_args = {
             "get_fill_color": get_fill_color,
@@ -1072,12 +1072,12 @@ class SnabbKarta:
             "pickable": pickable,
         }
 
-        if height_col or fill_color in gdf.columns:
+        if height_col or poly_color in gdf.columns:
             common_args["auto_highlight"] = False
         else:
             highlight_rgb = rgb_color
             common_args["auto_highlight"] = True
-            common_args["highlight_color"] = [*highlight_rgb, min(opacity * 2, 255)]
+            common_args["highlight_color"] = [*highlight_rgb, min(poly_opacity * 2, 255)]
 
         if height_col:
             return lb.PolygonLayer.from_geopandas(
@@ -1097,7 +1097,8 @@ class SnabbKarta:
         point_opacity: float,
         point_radius: int | str,
         line_color: str,
-        fill_color: str,
+        poly_color: str,
+        poly_opacity: float,
         speed_field: str,
         speed_limit_field: str,
         height_col: str,
@@ -1133,7 +1134,8 @@ class SnabbKarta:
         elif geom_type in {"Polygon", "MultiPolygon"}:
             return SnabbKarta._create_poly_layer(
                 gdf,
-                fill_color=fill_color,
+                poly_color=poly_color,
+                poly_opacity=poly_opacity,
                 height_col=height_col,
                 elevation_scale=elevation_scale,
                 height_color_map=height_color_map,
@@ -1434,10 +1436,10 @@ class SnabbKarta:
         # LineString
         line_color: str = "blue",
         # Polygon
-        fill_color: str = "red",
-        highlight_color: str = "green",
+        poly_color: str = "red",
+        poly_opacity: float = 0.25,
         centroid: bool = False,  # if True it shows centroids of polygons on the map
-        bins: list = None,
+        bins: list = None,  # for choropleth map
         # Cell
         geohash_res: int = 0,
         s2_res: int = -1,
@@ -1477,7 +1479,8 @@ class SnabbKarta:
                         point_opacity,
                         point_radius,
                         line_color,
-                        fill_color,
+                        poly_color,
+                        poly_opacity,
                         speed_field,
                         speed_limit_field,
                         height_col,
