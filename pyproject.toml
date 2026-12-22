@@ -71,8 +71,8 @@ dev = [
     "pytest-cov>=5.0.0",
     "coverage[toml]>=7.6.1",
     "pre-commit>=4.0.0",
-    "sphinx>=7.4.7",
-    "sphinx-rtd-theme>=3.0.1",
+    #"sphinx>=7.4.7",
+    #"sphinx-rtd-theme>=3.0.1",
 ]
 
 # Minimum versions of transitive dependencies, set to exclude releases with
@@ -88,6 +88,7 @@ security = [
     "filelock>=4.2.1",
     "soupsieve>=4.0.0",
     "mistune>=3.3.4",
+    #"docutils>=0.23.1",
 ]
 
 [tool.uv]
