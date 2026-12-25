@@ -1282,6 +1282,7 @@ class SnabbKarta:
         force_full_cover: bool = True,
         compact: bool = False,
         cell_color: str = "blue",
+        cell_opacity: float = 0.75,
         min_observations: int = 1,
         bins: list = None,
     ) -> list[lb.PolygonLayer]:
@@ -1335,8 +1336,6 @@ class SnabbKarta:
                         if len(current_bins) == 1:
                             current_bins = [current_bins[0], current_bins[0] + 1]
 
-                # Count choropleths get full opacity
-                cell_opacity = 1.0 if cell_color == "count" else 0.5
                 cell_layer = SnabbKarta._create_poly_layer(
                     cdf,
                     poly_color=cell_color,
@@ -1447,6 +1446,7 @@ class SnabbKarta:
         force_full_cover: bool = True,
         compact: bool = False,
         cell_color: str = "blue",
+        cell_opacity: float = 0.75,
         # Buffer and ring radius parameters (in meters)
         buffer_r_max: int = 0,
         buffer_r_min: int = 0,
@@ -1500,6 +1500,7 @@ class SnabbKarta:
                         force_full_cover,
                         compact,
                         cell_color=cell_color,
+                        cell_opacity=cell_opacity,
                         bins=bins,
                     )
                     layers.extend(cell_layers)
