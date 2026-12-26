@@ -920,7 +920,6 @@ class SnabbKarta:
         radius_max_pixels: int = 10,
         speed_field: str = "speed",
         speed_limit_field: str = "speed_limit",
-        pickable: bool = True,
     ) -> lb.ScatterplotLayer:
         """Creates a Lonboard ScatterplotLayer from a GeoDataFrame."""
 
@@ -948,10 +947,10 @@ class SnabbKarta:
             get_line_color=fill_color,
             filled=True,
             stroked=True,
+            pickable=True,
             line_width_min_pixels=1,
             radius_min_pixels=radius_min_pixels,
             radius_max_pixels=radius_max_pixels,
-            pickable=pickable,
         )
 
     @staticmethod
@@ -959,7 +958,6 @@ class SnabbKarta:
         gdf: gpd.GeoDataFrame,
         line_color="blue",
         opacity: float = 0.5,
-        pickable=True,
     ) -> lb.PathLayer:
         # Convert opacity to 0-255 range
         opacity = int(opacity * 255)
@@ -982,10 +980,10 @@ class SnabbKarta:
             gdf,
             get_color=get_color,
             auto_highlight=True,
+            pickable=True,
             highlight_color=highlight_color,
             width_min_pixels=1,
             width_max_pixels=10,
-            pickable=pickable,
         )
 
     @staticmethod
@@ -993,7 +991,6 @@ class SnabbKarta:
         gdf: gpd.GeoDataFrame,
         poly_color: str = "red",
         poly_opacity: float = 0.25,
-        pickable: bool = True,
         bins: list = None,
         height_col: str = None,
         height_color_map: str = "YlOrRd",
@@ -1069,7 +1066,7 @@ class SnabbKarta:
             "get_line_color": [0, 0, 0, 255],
             "line_width_min_pixels": 1,
             "line_width_max_pixels": 1,
-            "pickable": pickable,
+            "pickable": True,
         }
 
         if height_col or poly_color in gdf.columns:
@@ -1126,7 +1123,6 @@ class SnabbKarta:
                     elevation_scale=elevation_scale,
                     radius=radius,
                     height_color_map=height_color_map,
-                    pickable=True,
                 )
 
         elif geom_type in {"LineString", "MultiLineString"}:
@@ -1157,7 +1153,6 @@ class SnabbKarta:
         radius: int,
         height_color_map: str,
         opacity: int = 200,
-        pickable: bool = True,
     ) -> lb.PolygonLayer:
         max_val = gdf[height_col].max()
         min_val = gdf[height_col].min()
@@ -1187,8 +1182,8 @@ class SnabbKarta:
             get_elevation=gdf[height_col],
             elevation_scale=elevation_scale,
             radius=radius,
-            pickable=pickable,
             extruded=True,
+            pickable=True,
         )
 
     @staticmethod
