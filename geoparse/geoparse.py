@@ -913,9 +913,9 @@ class SnabbKarta:
     @staticmethod
     def _create_point_layer(
         gdf: gpd.GeoDataFrame,
-        color: str = "blue",
-        opacity: float = 1,
-        get_radius: str | int = 1,
+        point_color: str = "blue",
+        point_opacity: float = 1,
+        point_radius: str | int = 1,
         radius_min_pixels: int = 1,
         radius_max_pixels: int = 10,
         speed_field: str = "speed",
@@ -924,21 +924,23 @@ class SnabbKarta:
         """Creates a Lonboard ScatterplotLayer from a GeoDataFrame."""
 
         # Convert opacity to uint8 (0-255 range)
-        opacity = np.uint8(opacity * 255)
+        point_opacity = np.uint8(point_opacity * 255)
 
         # Handle color assignment
-        if color == speed_field:
-            fill_color = SnabbKarta._speeding_to_color(gdf[speed_field].values, gdf[speed_limit_field].values, opacity)
+        if point_color == speed_field:
+            fill_color = SnabbKarta._speeding_to_color(gdf[speed_field].values, gdf[speed_limit_field].values, point_opacity)
 
-        elif color in gdf.columns:
-            fill_color = np.array([SnabbKarta._cat_to_color(item) + [opacity] for item in gdf[color]], dtype=np.uint8)
+        elif point_color in gdf.columns:
+            fill_color = np.array(
+                [SnabbKarta._cat_to_color(item) + [point_opacity] for item in gdf[point_color]], dtype=np.uint8
+            )
 
         else:
-            rgb_color = [int(c * 255) for c in matplotlib.colors.to_rgb(color)]
-            fill_color = np.array([rgb_color + [opacity]] * len(gdf), dtype=np.uint8)
+            rgb_color = [int(c * 255) for c in matplotlib.colors.to_rgb(point_color)]
+            fill_color = np.array([rgb_color + [point_opacity]] * len(gdf), dtype=np.uint8)
 
         # Handle radius
-        radius = gdf[get_radius].values.astype(float) if get_radius in gdf.columns else np.array([get_radius] * len(gdf))
+        radius = gdf[point_radius].values.astype(float) if point_radius in gdf.columns else np.array([point_radius] * len(gdf))
 
         return lb.ScatterplotLayer.from_geopandas(
             gdf,
@@ -1110,11 +1112,11 @@ class SnabbKarta:
             if not height_col:
                 return SnabbKarta._create_point_layer(
                     gdf,
-                    color=point_color,
-                    opacity=point_opacity,
+                    point_color=point_color,
+                    point_opacity=point_opacity,
+                    point_radius=point_radius,
                     speed_field=speed_field,
                     speed_limit_field=speed_limit_field,
-                    get_radius=point_radius,
                 )
             else:
                 return SnabbKarta._create_column_layer(
@@ -1307,7 +1309,7 @@ class SnabbKarta:
                 geoms, res_values = SpatialIndex.cell_poly(cells, cell_type=cell_type)
                 cdf = gpd.GeoDataFrame({"id": cells, "res": res_values, "geometry": geoms}, crs="EPSG:4326")
 
-                current_bins = bins
+                choropleth_bins = bins
 
                 # Only perform the spatial join and counting if we are making a choropleth
                 if cell_color == "count":
@@ -1325,17 +1327,17 @@ class SnabbKarta:
                     cdf = cdf[cdf["count"] >= min_observations]
 
                     # Compute bins if not provided and we are doing a count choropleth
-                    if current_bins is None and len(cdf) > 0:
+                    if choropleth_bins is None and len(cdf) > 0:
                         quantiles = np.quantile(cdf["count"].dropna(), [0, 0.25, 0.5, 0.75, 0.98, 1.0])
-                        current_bins = sorted(list(set(quantiles)))
-                        if len(current_bins) == 1:
-                            current_bins = [current_bins[0], current_bins[0] + 1]
+                        choropleth_bins = sorted(list(set(quantiles)))
+                        if len(choropleth_bins) == 1:
+                            choropleth_bins = [choropleth_bins[0], choropleth_bins[0] + 1]
 
                 cell_layer = SnabbKarta._create_poly_layer(
                     cdf,
                     poly_color=cell_color,
                     poly_opacity=cell_opacity,
-                    bins=current_bins,
+                    bins=choropleth_bins,
                 )
                 cell_layers.append(cell_layer)
 
@@ -1503,7 +1505,7 @@ class SnabbKarta:
                 # Display centroids of the geometry
                 if centroid:
                     cdf = gpd.GeoDataFrame({"geometry": gdf_subset.centroid}, crs=gdf_subset.crs)  # centroid df
-                    centroid_layer = SnabbKarta._create_point_layer(cdf, get_radius=1000)
+                    centroid_layer = SnabbKarta._create_point_layer(cdf, point_radius=1000)
                     layers.append(centroid_layer)
 
                 # Create a buffer or ring layer
