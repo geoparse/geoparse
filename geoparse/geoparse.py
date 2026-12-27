@@ -1271,7 +1271,7 @@ class SnabbKarta:
         return legend_html
 
     @staticmethod
-    def _add_cell_layers(
+    def _add_cell_layer(
         gdf: gpd.GeoDataFrame,
         geohash_res: int = 0,
         s2_res: int = -1,
@@ -1294,13 +1294,10 @@ class SnabbKarta:
         ]
         active = [(name, res) for name, res, cond in cell_configs if cond]
 
-        if len(active) == 0:
-            raise ValueError("Exactly one of geohash_res, s2_res, or h3_res must be provided.")
         if len(active) > 1:
             raise ValueError(f"Only one of geohash_res, s2_res, or h3_res may be set; got {[n for n, _ in active]}.")
 
         cell_type, res = active[0]
-        cell_layers = []
         gdf = gdf.reset_index(drop=True)
 
         if gdf.geometry.type[0] in ("Polygon", "MultiPolygon"):
@@ -1357,15 +1354,12 @@ class SnabbKarta:
                 if len(choropleth_bins) == 1:
                     choropleth_bins = [choropleth_bins[0], choropleth_bins[0] + 1]
 
-        cell_layer = SnabbKarta._create_poly_layer(
+        return SnabbKarta._create_poly_layer(
             cdf,
             poly_color=cell_color,
             poly_opacity=cell_opacity,
             bins=choropleth_bins,
         )
-        cell_layers.append(cell_layer)
-
-        return cell_layers
 
     @staticmethod
     def _add_buffer_layer(
@@ -1513,7 +1507,7 @@ class SnabbKarta:
                 )
                 # Generate cell visualization layers (geohash, S2, H3) if any resolution is specified
                 if geohash_res > 0 or s2_res > -1 or h3_res > -1:
-                    cell_layers = SnabbKarta._add_cell_layers(
+                    cell_layer = SnabbKarta._add_cell_layer(
                         gdf_subset,
                         geohash_res,
                         s2_res,
@@ -1524,7 +1518,7 @@ class SnabbKarta:
                         cell_opacity=cell_opacity,
                         bins=bins,
                     )
-                    layers.extend(cell_layers)
+                    layers.append(cell_layer)
 
                 # Display centroids of the geometry
                 if centroid:
