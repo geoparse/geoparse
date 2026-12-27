@@ -1315,9 +1315,7 @@ class SnabbKarta:
                 if cell_color == "count":
                     # Spatially join original geometries with the generated cells
                     joined = gpd.sjoin(gdf[["geometry"]], cdf[["id", "geometry"]], predicate="intersects")
-
-                    if "index_right" in joined.columns:
-                        del joined["index_right"]
+                    del joined["index_right"]
 
                     # Count occurrences and merge back into cdf
                     cdf = pd.merge(cdf, joined["id"].value_counts().reset_index(), on="id", how="left")
@@ -1329,6 +1327,31 @@ class SnabbKarta:
                     # Compute bins if not provided and we are doing a count choropleth
                     if choropleth_bins is None and len(cdf) > 0:
                         quantiles = np.quantile(cdf["count"].dropna(), [0, 0.25, 0.5, 0.75, 0.98, 1.0])
+                        choropleth_bins = sorted(list(set(quantiles)))
+                        if len(choropleth_bins) == 1:
+                            choropleth_bins = [choropleth_bins[0], choropleth_bins[0] + 1]
+
+                elif cell_color in gdf.columns:
+                    joined = gpd.sjoin(
+                        gdf[["geometry", cell_color]],
+                        cdf[["id", "geometry"]],
+                        predicate="intersects",
+                    )
+                    del joined["index_right"]
+
+                    # Aggregate per cell: sum of cell_color
+                    agg = joined.groupby("id")[cell_color].sum().reset_index()
+
+                    cdf = pd.merge(cdf, agg, on="id", how="left")
+                    cdf[cell_color] = cdf[cell_color].fillna(0).astype(float)
+
+                    # Filter by min_observations
+                    cdf = cdf[cdf[cell_color] > 0]
+
+                    # Compute bins if not provided and we are doing a choropleth on the aggregated value
+                    if choropleth_bins is None and len(cdf) > 0:
+                        values = cdf[cell_color].dropna()
+                        quantiles = np.quantile(values, [0, 0.25, 0.5, 0.75, 0.98, 1.0])
                         choropleth_bins = sorted(list(set(quantiles)))
                         if len(choropleth_bins) == 1:
                             choropleth_bins = [choropleth_bins[0], choropleth_bins[0] + 1]
