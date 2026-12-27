@@ -1283,86 +1283,87 @@ class SnabbKarta:
         min_observations: int = 1,
         bins: list = None,
     ) -> list[lb.PolygonLayer]:
-        """Create cell visualization layers for specified resolutions."""
-        cell_layers = []
+        """Create a cell visualization layer for a single cell resolution type.
 
+        Exactly one of geohash_res, s2_res, or h3_res may be set.
+        """
         cell_configs = [
-            ("geohash", geohash_res, lambda x: x > 0),
-            ("s2", s2_res, lambda x: x > -1),
-            ("h3", h3_res, lambda x: x > -1),
+            ("geohash", geohash_res, geohash_res > 0),
+            ("s2", s2_res, s2_res > -1),
+            ("h3", h3_res, h3_res > -1),
         ]
+        active = [(name, res) for name, res, cond in cell_configs if cond]
 
+        if len(active) == 0:
+            raise ValueError("Exactly one of geohash_res, s2_res, or h3_res must be provided.")
+        if len(active) > 1:
+            raise ValueError(f"Only one of geohash_res, s2_res, or h3_res may be set; got {[n for n, _ in active]}.")
+
+        cell_type, res = active[0]
+        cell_layers = []
         gdf = gdf.reset_index(drop=True)
 
-        for cell_type, res, condition in cell_configs:
-            if condition(res):
-                if gdf.geometry.type[0] in ("Polygon", "MultiPolygon"):
-                    cells, _ = SpatialIndex.ppoly_cell(gdf[["geometry"]], cell_type, res, force_full_cover, compact)
-                elif gdf.geometry.type[0] in ("LineString", "MultiLineString"):
-                    gdf["geometry"] = gdf.geometry.buffer(0.0001)
-                    cells, _ = SpatialIndex.ppoly_cell(gdf[["geometry"]], cell_type, res, force_full_cover, compact)
-                else:  # Point or MultiPoint
-                    cells = SpatialIndex.point_cell(gdf.geometry.y, gdf.geometry.x, cell_type, res)
+        if gdf.geometry.type[0] in ("Polygon", "MultiPolygon"):
+            cells, _ = SpatialIndex.ppoly_cell(gdf[["geometry"]], cell_type, res, force_full_cover, compact)
+        elif gdf.geometry.type[0] in ("LineString", "MultiLineString"):
+            gdf["geometry"] = gdf.geometry.buffer(0.0001)
+            cells, _ = SpatialIndex.ppoly_cell(gdf[["geometry"]], cell_type, res, force_full_cover, compact)
+        else:  # Point or MultiPoint
+            cells = SpatialIndex.point_cell(gdf.geometry.y, gdf.geometry.x, cell_type, res)
 
-                cells = list(set(cells))
+        cells = list(set(cells))
 
-                geoms, res_values = SpatialIndex.cell_poly(cells, cell_type=cell_type)
-                cdf = gpd.GeoDataFrame({"id": cells, "res": res_values, "geometry": geoms}, crs="EPSG:4326")
+        geoms, res_values = SpatialIndex.cell_poly(cells, cell_type=cell_type)
+        cdf = gpd.GeoDataFrame({"id": cells, "res": res_values, "geometry": geoms}, crs="EPSG:4326")
 
-                choropleth_bins = bins
+        choropleth_bins = bins
 
-                # Only perform the spatial join and counting if we are making a choropleth
-                if cell_color == "count":
-                    # Spatially join original geometries with the generated cells
-                    joined = gpd.sjoin(gdf[["geometry"]], cdf[["id", "geometry"]], predicate="intersects")
-                    del joined["index_right"]
+        # Only perform the spatial join and counting if we are making a choropleth
+        if cell_color == "count":
+            joined = gpd.sjoin(gdf[["geometry"]], cdf[["id", "geometry"]], predicate="intersects")
+            del joined["index_right"]
 
-                    # Count occurrences and merge back into cdf
-                    cdf = pd.merge(cdf, joined["id"].value_counts().reset_index(), on="id", how="left")
-                    cdf["count"] = cdf["count"].fillna(0).astype(int)
+            cdf = pd.merge(cdf, joined["id"].value_counts().reset_index(), on="id", how="left")
+            cdf["count"] = cdf["count"].fillna(0).astype(int)
 
-                    # Filter by min_observations
-                    cdf = cdf[cdf["count"] >= min_observations]
+            cdf = cdf[cdf["count"] >= min_observations]
 
-                    # Compute bins if not provided and we are doing a count choropleth
-                    if choropleth_bins is None and len(cdf) > 0:
-                        quantiles = np.quantile(cdf["count"].dropna(), [0, 0.25, 0.5, 0.75, 0.98, 1.0])
-                        choropleth_bins = sorted(list(set(quantiles)))
-                        if len(choropleth_bins) == 1:
-                            choropleth_bins = [choropleth_bins[0], choropleth_bins[0] + 1]
+            if choropleth_bins is None and len(cdf) > 0:
+                quantiles = np.quantile(cdf["count"].dropna(), [0, 0.25, 0.5, 0.75, 0.98, 1.0])
+                choropleth_bins = sorted(list(set(quantiles)))
+                if len(choropleth_bins) == 1:
+                    choropleth_bins = [choropleth_bins[0], choropleth_bins[0] + 1]
 
-                elif cell_color in gdf.columns:
-                    joined = gpd.sjoin(
-                        gdf[["geometry", cell_color]],
-                        cdf[["id", "geometry"]],
-                        predicate="intersects",
-                    )
-                    del joined["index_right"]
+        elif cell_color in gdf.columns:
+            joined = gpd.sjoin(
+                gdf[["geometry", cell_color]],
+                cdf[["id", "geometry"]],
+                predicate="intersects",
+            )
+            del joined["index_right"]
 
-                    # Aggregate per cell: sum of cell_color
-                    agg = joined.groupby("id")[cell_color].sum().reset_index()
+            # Aggregate per cell: sum of cell_color
+            agg = joined.groupby("id")[cell_color].sum().reset_index()
 
-                    cdf = pd.merge(cdf, agg, on="id", how="left")
-                    cdf[cell_color] = cdf[cell_color].fillna(0).astype(float)
+            cdf = pd.merge(cdf, agg, on="id", how="left")
+            cdf[cell_color] = cdf[cell_color].fillna(0).astype(float)
 
-                    # Filter by min_observations
-                    cdf = cdf[cdf[cell_color] > 0]
+            cdf = cdf[cdf[cell_color] > 0]
 
-                    # Compute bins if not provided and we are doing a choropleth on the aggregated value
-                    if choropleth_bins is None and len(cdf) > 0:
-                        values = cdf[cell_color].dropna()
-                        quantiles = np.quantile(values, [0, 0.25, 0.5, 0.75, 0.98, 1.0])
-                        choropleth_bins = sorted(list(set(quantiles)))
-                        if len(choropleth_bins) == 1:
-                            choropleth_bins = [choropleth_bins[0], choropleth_bins[0] + 1]
+            if choropleth_bins is None and len(cdf) > 0:
+                values = cdf[cell_color].dropna()
+                quantiles = np.quantile(values, [0, 0.25, 0.5, 0.75, 0.98, 1.0])
+                choropleth_bins = sorted(list(set(quantiles)))
+                if len(choropleth_bins) == 1:
+                    choropleth_bins = [choropleth_bins[0], choropleth_bins[0] + 1]
 
-                cell_layer = SnabbKarta._create_poly_layer(
-                    cdf,
-                    poly_color=cell_color,
-                    poly_opacity=cell_opacity,
-                    bins=choropleth_bins,
-                )
-                cell_layers.append(cell_layer)
+        cell_layer = SnabbKarta._create_poly_layer(
+            cdf,
+            poly_color=cell_color,
+            poly_opacity=cell_opacity,
+            bins=choropleth_bins,
+        )
+        cell_layers.append(cell_layer)
 
         return cell_layers
 
