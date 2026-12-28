@@ -1278,8 +1278,8 @@ class SnabbKarta:
         h3_res: int = -1,
         force_full_cover: bool = True,
         compact: bool = False,
-        cell_color: str = "blue",
-        cell_opacity: float = 0.75,
+        cell_color: str = "red",
+        cell_opacity: float = 0.25,
         min_observations: int = 1,
         bins: list = None,
     ) -> list[lb.PolygonLayer]:
@@ -1460,8 +1460,8 @@ class SnabbKarta:
         h3_res: int = -1,
         force_full_cover: bool = True,
         compact: bool = False,
-        cell_color: str = "blue",
-        cell_opacity: float = 0.75,
+        cell_color: str = "red",
+        cell_opacity: float = 0.25,
         # Buffer and ring radius parameters (in meters)
         buffer_r_max: int = 0,
         buffer_r_min: int = 0,
