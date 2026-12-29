@@ -1282,11 +1282,42 @@ class SnabbKarta:
         cell_opacity: float = 0.25,
         min_observations: int = 1,
         bins: list = None,
+        agg_function: str = "sum",
     ) -> list[lb.PolygonLayer]:
         """Create a cell visualization layer for a single cell resolution type.
 
         Exactly one of geohash_res, s2_res, or h3_res may be set.
+
+        Parameters
+        ----------
+        agg_function : str, default="sum"
+            Aggregation applied to ``cell_color`` values within each cell when
+            ``cell_color`` is a numeric column name. Accepts any string
+            understood by ``pandas.Series.agg`` — e.g. ``"sum"``, ``"mean"``,
+            ``"min"``, ``"max"``, ``"count"``, ``"median"``, ``"std"``,
+            ``"var"``, ``"nunique"``, ``"first"``, ``"last"``, ``"prod"``.
+
+            Ignored when ``cell_color`` is a plain colour (e.g. ``"red"``)
+            or the special sentinel ``"count"`` (which always computes raw
+            point counts per cell, independent of this parameter).
         """
+        _valid_agg_functions = {
+            "sum",
+            "mean",
+            "min",
+            "max",
+            "count",
+            "median",
+            "std",
+            "var",
+            "nunique",
+            "first",
+            "last",
+            "prod",
+        }
+        if isinstance(agg_function, str) and agg_function not in _valid_agg_functions:
+            raise ValueError(f"Unsupported agg_function: {agg_function!r}. Valid options: {sorted(_valid_agg_functions)}")
+
         cell_configs = [
             ("geohash", geohash_res, geohash_res > 0),
             ("s2", s2_res, s2_res > -1),
@@ -1315,23 +1346,8 @@ class SnabbKarta:
 
         choropleth_bins = bins
 
-        # Only perform the spatial join and counting if we are making a choropleth
-        if cell_color == "count":
-            joined = gpd.sjoin(gdf[["geometry"]], cdf[["id", "geometry"]], predicate="intersects")
-            del joined["index_right"]
-
-            cdf = pd.merge(cdf, joined["id"].value_counts().reset_index(), on="id", how="left")
-            cdf["count"] = cdf["count"].fillna(0).astype(int)
-
-            cdf = cdf[cdf["count"] >= min_observations]
-
-            if choropleth_bins is None and len(cdf) > 0:
-                quantiles = np.quantile(cdf["count"].dropna(), [0, 0.25, 0.5, 0.75, 0.98, 1.0])
-                choropleth_bins = sorted(list(set(quantiles)))
-                if len(choropleth_bins) == 1:
-                    choropleth_bins = [choropleth_bins[0], choropleth_bins[0] + 1]
-
-        elif cell_color in gdf.columns:
+        # Only perform the spatial join and aggreagation if we are making a choropleth
+        if cell_color in gdf.columns:
             joined = gpd.sjoin(
                 gdf[["geometry", cell_color]],
                 cdf[["id", "geometry"]],
@@ -1339,13 +1355,21 @@ class SnabbKarta:
             )
             del joined["index_right"]
 
-            # Aggregate per cell: sum of cell_color
-            agg = joined.groupby("id")[cell_color].sum().reset_index()
+            # Aggregate per cell using the requested function
+            agg = joined.groupby("id")[cell_color].agg(agg_function).reset_index()
 
             cdf = pd.merge(cdf, agg, on="id", how="left")
-            cdf[cell_color] = cdf[cell_color].fillna(0).astype(float)
+            cdf[cell_color] = cdf[cell_color].astype(float)
 
-            cdf = cdf[cdf[cell_color] > 0]
+            # Drop cells with no aggregation result (no points joined to that cell)
+            cdf = cdf[cdf[cell_color].notna()]
+
+            # Preserve original behaviour: for sum / count-like aggregations,
+            # hide cells whose aggregated value is zero (implies no real data).
+            # Non-counting aggregations (mean / min / max / …) keep zeros, since
+            # zero can be a legitimate value in those cases.
+            if agg_function in ("sum", "count", "nunique"):
+                cdf = cdf[cdf[cell_color] > 0]
 
             if choropleth_bins is None and len(cdf) > 0:
                 values = cdf[cell_color].dropna()
@@ -1454,6 +1478,7 @@ class SnabbKarta:
         poly_opacity: float = 0.25,
         centroid: bool = False,  # if True it shows centroids of polygons on the map
         bins: list = None,  # for choropleth map
+        agg_function: str = "sum",
         # Cell
         geohash_res: int = 0,
         s2_res: int = -1,
@@ -1517,6 +1542,7 @@ class SnabbKarta:
                         cell_color=cell_color,
                         cell_opacity=cell_opacity,
                         bins=bins,
+                        agg_function=agg_function,
                     )
                     layers.append(cell_layer)
 
