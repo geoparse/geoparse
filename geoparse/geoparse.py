@@ -3872,14 +3872,11 @@ class SpatialOps:
         coords: np.ndarray,
         coords_crs: int | str | pyproj.CRS = 4326,
         radius: int = 200,  # Search radius in meters (default: 200m, based on Solvency II guideline)
-        counts_only: bool = True,  # NEW: return only counts if True, else (counts, indices)
+        counts_only: bool = False,  # Return only counts if True, else (counts, indices)
     ) -> list[int] | tuple[list[int], list[list[int]]]:
         """
         Calculate neighbour counts (and optionally neighbour indices) for each point.
-
-        ... (keep existing docstring, update Returns section)
         """
-        # ... input validation (unchanged) ...
 
         # Transform coordinates to BNG (27700)
         transformer = pyproj.Transformer.from_crs(coords_crs, 27700, always_xy=True).transform
