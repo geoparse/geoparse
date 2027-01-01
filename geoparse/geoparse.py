@@ -1280,9 +1280,9 @@ class SnabbKarta:
         compact: bool = False,
         cell_color: str = "red",
         cell_opacity: float = 0.25,
-        min_observations: int = 1,
         bins: list = None,
         agg_function: str = "sum",
+        min_agg_value: int = None,
     ) -> list[lb.PolygonLayer]:
         """Create a cell visualization layer for a single cell resolution type.
 
@@ -1364,12 +1364,8 @@ class SnabbKarta:
             # Drop cells with no aggregation result (no points joined to that cell)
             cdf = cdf[cdf[cell_color].notna()]
 
-            # Preserve original behaviour: for sum / count-like aggregations,
-            # hide cells whose aggregated value is zero (implies no real data).
-            # Non-counting aggregations (mean / min / max / …) keep zeros, since
-            # zero can be a legitimate value in those cases.
-            if agg_function in ("sum", "count", "nunique"):
-                cdf = cdf[cdf[cell_color] > 0]
+            if min_agg_value:
+                cdf = cdf[cdf[cell_color] > min_agg_value]
 
             if choropleth_bins is None and len(cdf) > 0:
                 values = cdf[cell_color].dropna()
@@ -1479,6 +1475,7 @@ class SnabbKarta:
         centroid: bool = False,  # if True it shows centroids of polygons on the map
         bins: list = None,  # for choropleth map
         agg_function: str = "sum",
+        min_agg_value: int = None,
         # Cell
         geohash_res: int = 0,
         s2_res: int = -1,
@@ -1542,6 +1539,7 @@ class SnabbKarta:
                         cell_color=cell_color,
                         cell_opacity=cell_opacity,
                         bins=bins,
+                        min_agg_value=min_agg_value,
                         agg_function=agg_function,
                     )
                     layers.append(cell_layer)
